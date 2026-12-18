@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+.mongo/
+.env
+.env.*
+!.env.example
+client/dist/
+*.log

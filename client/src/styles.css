@@ -1,0 +1,110 @@
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #172820;
+  background: #f3f6f4;
+  font-synthesis: none;
+  --green: #176447;
+  --green-dark: #104d36;
+  --muted: #53675c;
+  --border: #d7e0da;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { font-size: clamp(1.65rem, 3.5vw, 2.2rem); margin-bottom: 0.35rem; }
+h2 { font-size: 1.2rem; margin-bottom: 1rem; }
+h3 { font-size: 1rem; margin-bottom: 0.25rem; }
+p:last-child { margin-bottom: 0; }
+.muted { color: var(--muted); }
+
+.site-header { background: white; border-bottom: 1px solid var(--border); }
+.header-inner, .container { width: min(1120px, 100% - 2rem); margin: auto; }
+.header-inner, .page-heading, .account, .form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.header-inner, .page-heading { justify-content: space-between; }
+.header-inner { min-height: 66px; }
+.brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 750; font-size: 1.15rem; }
+.brand span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--green);
+  color: white;
+}
+.account span { color: var(--muted); overflow-wrap: anywhere; }
+.container { padding: 2rem 0; }
+.page-heading { margin-bottom: 1.25rem; }
+.page-heading p { margin-bottom: 0; }
+.card { padding: 1.25rem; border: 1px solid var(--border); border-radius: 12px; background: white; }
+section.card + section.card { margin-top: 1rem; }
+.auth-card { width: min(100%, 440px); margin: 2rem auto; }
+
+form { display: grid; gap: 1rem; }
+label { display: grid; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  color: inherit;
+  background: white;
+  border: 1px solid #b8c8be;
+  border-radius: 7px;
+  font-weight: 400;
+}
+textarea { resize: vertical; min-height: 5.25rem; }
+button {
+  width: fit-content;
+  cursor: pointer;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--green);
+  color: white;
+  font-weight: 650;
+}
+button:hover { background: var(--green-dark); }
+button:disabled { opacity: 0.65; cursor: default; }
+.secondary { color: var(--green-dark); background: white; border-color: #b8c8be; }
+.secondary:hover { background: #edf5ef; }
+.text-button { padding: 0; margin-top: 1.1rem; background: transparent; color: var(--green-dark); text-align: left; }
+.text-button:hover { background: transparent; text-decoration: underline; }
+:focus-visible { outline: 2px solid #19865e; outline-offset: 3px; }
+
+.stats, .form-row, .filters { display: grid; gap: 0.85rem; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); margin: 0 0 1rem; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0.3rem 0 0; font-size: 1.9rem; font-weight: 720; }
+.form-row { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+.filters { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 1rem; }
+.review-form { margin-top: 1rem; background: #f3f6f4; border-radius: 8px; padding: 1rem; }
+
+.table-scroll { overflow: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
+th, td { padding: 0.7rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); background: #f3f6f4; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td small { display: block; color: var(--muted); margin-top: 0.2rem; overflow-wrap: anywhere; }
+.request-reason { min-width: 9rem; max-width: 20rem; white-space: pre-wrap; }
+.date { white-space: nowrap; }
+.actions button { margin: 0 0.25rem 0.2rem 0; font-size: 0.8rem; }
+.badge { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 7px; font-size: 0.78rem; font-weight: 650; }
+.pending { color: #734a02; background: #fff0ca; }
+.approved { color: #125937; background: #e2f3e8; }
+.rejected { color: #8b2728; background: #ffeaeb; }
+.message { padding: 0.7rem 0.85rem; border-radius: 7px; }
+.error { color: #8b2728; background: #ffeaeb; }
+.success { color: #125937; background: #e2f3e8; }
+
+@media (max-width: 520px) {
+  .container { padding-top: 1.25rem; }
+  .card { padding: 1rem; }
+  .page-heading { align-items: flex-start; }
+  .account span { display: none; }
+}
