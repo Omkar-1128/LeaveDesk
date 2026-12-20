@@ -18,6 +18,23 @@ export default function App() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Unmount the dashboard on expiry, even if the tab has been idle.
+  useEffect(() => {
+    if (!user) return;
+
+    function expireSession() {
+      setUser(null);
+      setError('Your session has expired. Please sign in again.');
+    }
+
+    const timer = setTimeout(expireSession, user.expiresAt - Date.now());
+    window.addEventListener('session-expired', expireSession);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('session-expired', expireSession);
+    };
+  }, [user]);
+
   async function logout() {
     setError('');
     try {
@@ -29,25 +46,28 @@ export default function App() {
   }
 
   return (
-    <>
+    <div className={user ? 'app-shell dashboard-shell' : 'app-shell'}>
       <header className="site-header">
         <div className="header-inner">
-          <div className="brand"><span aria-hidden="true">L</span> LeaveDesk</div>
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">L</span>
+            LeaveDesk
+          </div>
           {user && (
             <div className="account">
-              <span>{user.name}</span>
-              <button type="button" className="secondary" onClick={logout}>Sign out</button>
+              <span className="account-name">{user.name}</span>
+              <button type="button" className="signout-button" onClick={logout}>Sign out</button>
             </div>
           )}
         </div>
       </header>
 
-      <main className="container">
+      <main className={user ? 'container dashboard-content' : 'container'}>
         {error && <p className="message error" role="alert">{error}</p>}
         {loading ? <p role="status">Checking your session…</p>
           : !user ? <AuthPage onLogin={(profile) => { setUser(profile); setError(''); }} />
             : user.role === 'admin' ? <AdminDashboard /> : <EmployeeDashboard />}
       </main>
-    </>
+    </div>
   );
 }

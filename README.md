@@ -1,52 +1,61 @@
 # LeaveDesk
 
-LeaveDesk is a MERN leave management system. Employees apply for leave and check their balances and request history. Administrators review requests, browse the employee directory and see request counts by status.
+LeaveDesk is a MERN leave management system.
+
+## Problem statement
+
+When leave requests arrive by email or chat, employees have to ask how many days they have left and managers can miss overlapping dates. LeaveDesk keeps requests, decisions and balances together. Employees can check progress and request cancellations. Administrators can see who is away and review pending requests.
 
 | Employee | Administrator |
 | --- | --- |
-| Sign up, sign in and sign out | Sign in using a seeded admin account |
+| Sign up, sign in and sign out | Sign in using the admin account configured in `.env` |
 | Apply for annual, sick or personal leave | Approve or reject requests and add a decision note |
+| Withdraw your pending requests | See withdrawn requests in the status filter and counts |
+| Request cancellation of upcoming approved leave | Approve or reject cancellations and view their history |
 | Check available and used days | Search and filter requests by employee, status, type and date |
 | Read past decisions | View employee balances and request counts |
 
 ## Stack and structure
 
-React and Vite serve the frontend. Express runs the API, Mongoose connects to MongoDB, and bcrypt and JWT handle login. The development proxy forwards browser calls from `/api` to Express. The server can also serve the built frontend.
+React and Vite serve the frontend. Bootstrap 5.3.9 loads from jsDelivr for form validation styles. React and Express share the login and signup rules. Node.js runs the Express API and Mongoose connects to MongoDB. Employee passwords use bcrypt, and both roles use JWT sessions in HTTP-only cookies. The Vite proxy forwards API and Socket.IO traffic to Express.
 
 ```text
-client/src/      React pages, request table, styling and a fetch helper
-server/models/   Mongoose user and leave request schema
-server/routes/   Authentication, employee and admin APIs
+client/src/      React pages, request table, styling and live dashboard hook
+client/src/styles/ Base theme, form controls, desktop dashboards and tables
+server/index.js  Database connection and local server startup
+server/app.js    Express routes, error handling and Socket.IO setup
+server/models/   Employee credentials and a separate leave account schema
+server/routes/   API paths, middleware and controller bindings
+server/controllers/ HTTP requests, validation and responses
+server/services/ Atomic leave submissions and decisions
 server/middleware/ JWT verification and role checks
-shared/          Leave types, statuses and calendar-day calculation
+server/realtime/ Socket.IO authentication and leave notifications
+shared/          Form validation, leave types, statuses and calendar-day calculation
+tests/           HTTP integration tests with a disposable MongoDB database
 ```
 
 ## Run locally
 
-Use Node.js 22.12 or later and a local MongoDB server listening on `127.0.0.1:27017`.
+Use Node.js 22.12 or later and start your local MongoDB service on `127.0.0.1:27017`. In MongoDB Compass, open the `leavedesk` database on that connection.
 
 ```powershell
 npm.cmd ci
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Copy the generated value into `JWT_SECRET` in `.env`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for your local admin. The default database is `leavedesk`.
+On first setup, copy the generated value into `JWT_SECRET` in `.env`. Set `ADMIN_EMAIL` (the login), `ADMIN_PASSWORD` and optionally `ADMIN_NAME` (the display name). Use an admin email distinct from employee email addresses. Keep `.env` private. The admin signs in directly with these settings. No seed command or replica set is required. The first leave application creates the employee's leave account.
 
-If MongoDB is configured as a Windows service, start that service. To run MongoDB yourself, create a data directory and start it in a separate terminal. Use the installed executable path if `mongod` is outside your PATH.
-
-```powershell
-New-Item -ItemType Directory -Force -Path .mongo
-mongod --dbpath .mongo --bind_ip 127.0.0.1 --port 27017
-```
-
-Create the admin account after MongoDB starts.
+Build and start LeaveDesk from the project directory.
 
 ```powershell
-npm.cmd run seed:admin
+npm.cmd run build
+npm.cmd start
 ```
 
-Run the API and the frontend in separate terminals.
+Open `http://127.0.0.1:4000`. Sign in as admin using the email and password in `.env`. Restart the API after editing those settings.
+
+For development with hot reload, run the API and frontend in separate terminals.
 
 ```powershell
 npm.cmd run server
@@ -56,22 +65,81 @@ npm.cmd run server
 npm.cmd run dev
 ```
 
-Visit the local URL printed by Vite. To run the compiled frontend from Express, run `npm.cmd run build`, then `npm.cmd start` and open `http://127.0.0.1:4000`.
+Visit the local URL printed by Vite.
+
+## Live dashboard updates
+
+Socket.IO uses one `leave:changed` event. Employee signups, applications, withdrawals and cancellation requests notify admins. Decisions notify the employee whose request changed. The receiving dashboard fetches the latest data from the existing API, including when its socket reconnects.
+
+Sessions last eight hours. The dashboard closes on expiry or when a protected request returns HTTP 401.
 
 ## Leave policy
 
 - Each employee receives one shared balance of 20 calendar days. Both endpoints of a date range count.
-- Pending and approved requests block overlapping dates for the same employee.
-- Approval deducts the requested days. The database update requires a pending request and enough balance to approve it.
-- A request and its balance live on one employee document. This lets MongoDB update both together and works with local standalone MongoDB. This structure suits a small internal team. The request arrays and admin dashboard would need pagination or a separate request collection as history grows.
+- Leave must start today or later, using India time. Admins cannot approve a pending request after its start date.
+- A request must fit the available balance at submission and at approval. Pending leave does not deduct days.
+- Pending and approved requests block overlapping dates for the same employee, including while a cancellation is under review.
+- Employees can withdraw pending requests directly. Withdrawn requests stay in history and release the dates without changing the balance.
+- An employee can request cancellation once per approved leave, with a reason. The request and its approval must happen before the first leave day (India time).
+- Approving cancellation restores the days once and releases the dates. Rejecting it requires a reason and keeps the leave approved with no balance change. Once leave starts, the admin can only reject a pending cancellation.
+- View details shows the original decision, cancellation reason and timeline.
+- The `users` collection stores employee credentials. The `leaveaccounts` collection stores each employee's requests and balance in a single document linked by employee ID.
+- Approval uses one conditional MongoDB update to change the request and deduct from the balance together. It requires a pending request and enough remaining days.
+- The admin dashboard loads all employee requests and balances. This suits a small team. A larger deployment would benefit from pagination and server-side filters.
+
+## Testing and debugging
+
+Start local MongoDB, then run these commands from the project root.
+
+```powershell
+npm.cmd test
+npm.cmd run build
+```
+
+The Node test runner starts the real HTTP server on a free port with generated credentials. It uses a unique `leavedesk_test_*` database on localhost port 27017 and drops that database during teardown. The tests do not load your .env file.
+
+| Workflow | Expected result |
+| --- | --- |
+| Signup, login and logout | Invalid signup returns 400, duplicate email 409, wrong password 401 and wrong role 403. Logout clears the cookie. |
+| Apply and withdraw | Invalid dates fail. Overlap and excess days return 409. Another employee cannot withdraw a request. Withdrawal frees the dates. |
+| Reject | A blank note fails. MongoDB stores the reason and keeps the balance unchanged. |
+| Concurrent approvals | Two simultaneous 12-day approvals against 20 days yield one 200 and one 409. Eight days remain. |
+| Approve cancellation | The original decision remains visible and the balance returns to 20 exactly once. |
+| Reject cancellation | Leave stays approved, the balance stays at 18 and a second cancellation is blocked. |
+
+For a local health check, open [API health](http://127.0.0.1:4000/api/health) and look for `{"database":"connected"}`. If port 4000 is busy, stop the earlier LeaveDesk process in its terminal with Ctrl+C. Restart the server after backend edits and rebuild after frontend edits when using `npm start`.
+
+## Screenshots
+
+Both views use fictional accounts. The employee has requested cancellation of two approved days. The admin can review the request while those days remain deducted.
+
+![Employee request history and balance](docs/employee.png)
+
+![Admin review queue and employee balances](docs/admin.png)
 
 ## Demo workflow
 
-1. Sign up as an employee and apply for two calendar days.
+1. Sign up as an employee and apply for two future calendar days.
 2. Sign in as admin in another browser profile, review the request and approve it.
-3. Refresh the employee dashboard and confirm the request is approved and the balance is 18 days.
-4. Review the dashboard counters and use the search and status filters.
+3. Confirm that the employee dashboard shows approval and a balance of 18 days automatically.
+4. Request cancellation as the employee and enter a reason. The balance stays at 18 days.
+5. Filter by Cancellation Requested as admin and approve the cancellation. Check that the balance returns to 20 days and the original approval remains in View details.
 
-## Code0 development log
+## Known limitations
 
-Add actual Code0 activities during development. For each activity, record the task, Code0's suggestion, the verification you performed, and the outcome.
+- The dashboard targets laptops and desktops with at least 960 pixels of width. Bootstrap icons and validation styling need CDN access. Validation rules still run offline when the local server is reachable.
+- The allowance has no annual reset or holiday calendar. Weekends count as leave days.
+- This local demo uses one environment-configured admin. It has no email verification or password recovery.
+- The admin page loads the full team history and filters in the browser. Each employee's requests share one MongoDB document. Large deployments would need pagination and an archival policy.
+- The automated suite covers HTTP and database behavior. Check browser styling and live updates manually with the demo above.
+
+## AI development experience
+
+Codex assisted with implementation, debugging and testing. The following Code0 activities are planned and have not yet been completed.
+
+| Code0 activity | Code0 suggestion | Independent verification to perform | Outcome |
+| --- | --- | --- | --- |
+| Compare React and API validation in `shared/auth.js` | Pending | Try malformed emails, short passwords and a duplicate signup | Pending |
+| Review concurrent approvals in `server/services/leave.js` | Pending | Run the simultaneous approval test and inspect the stored balance assertion | Pending |
+| Trace the cancellation workflow through both controllers | Pending | Try approval and rejection on separate future requests, then check history and balances | Pending |
+| Review Socket.IO updates in `client/src/useLiveDashboard.js` | Pending | Open separate browser profiles, apply, withdraw and review without refreshing | Pending |

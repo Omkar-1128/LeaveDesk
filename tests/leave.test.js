@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { after, before, test } from 'node:test';
+import mongoose from 'mongoose';
+import { server } from '../server/app.js';
+import LeaveAccount from '../server/models/LeaveAccount.js';
+import User from '../server/models/User.js';
+import { todayInIndia } from '../shared/leave.js';
+
+const dbName = 'leavedesk_test_' + randomUUID();
+const requests = '/employee/requests';
+let baseUrl;
+let admin;
+
+async function api(path, expected, cookie = '', body, method = body ? 'POST' : 'GET') {
+  const response = await fetch(baseUrl + path, {
+    method,
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  assert.equal(response.status, expected, method + ' ' + path + ' ' + JSON.stringify(data));
+  if (expected >= 400) assert.ok(data.message);
+  return { ...data, cookie: response.headers.get('set-cookie')?.split(';')[0] };
+}
+
+before(async () => {
+  process.env.JWT_SECRET = randomUUID();
+  process.env.ADMIN_EMAIL = 'admin@example.com';
+  process.env.ADMIN_PASSWORD = randomUUID();
+  await mongoose.connect('mongodb://127.0.0.1:27017', { dbName, serverSelectionTimeoutMS: 3000 });
+  await User.init();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  baseUrl = 'http://127.0.0.1:' + server.address().port + '/api';
+  admin = await api('/auth/login', 200, '', {
+    email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD,
+  });
+});
+
+after(async () => {
+  server.close();
+  try {
+    if (mongoose.connection.readyState === 1 && mongoose.connection.name === dbName) {
+      await mongoose.connection.dropDatabase();
+    }
+  } finally {
+    await mongoose.disconnect();
+  }
+});
+
+function signup(email) {
+  return api('/auth/signup', 201, '', { name: 'Test Employee', email, password: 'Example123' });
+}
+
+function date(offset) {
+  return new Date(Date.parse(todayInIndia()) + offset * 86400000).toISOString().slice(0, 10);
+}
+
+const leave = { type: 'Annual', startDate: date(2), endDate: date(3), reason: 'Family trip' };
+
+function review(employee, id, body, expected = 200) {
+  return api('/admin/employees/' + employee.user.id + '/requests/' + id, expected, admin.cookie, body, 'PATCH');
+}
+
+test('signup, sign in, role checks, logout and password storage', async () => {
+  const email = 'employee@example.com';
+  const credentials = { name: 'Test Employee', email, password: 'Example123' };
+  await api('/auth/signup', 400, '', { ...credentials, password: 'short' });
+  const employee = await signup(email);
+  await api('/auth/signup', 409, '', credentials);
+  await api('/auth/login', 401, '', { email, password: 'wrong' });
+  const login = await api('/auth/login', 200, '', credentials);
+  assert.equal(login.user.id, employee.user.id);
+  assert.equal(login.user.passwordHash, undefined);
+  const stored = await User.findById(login.user.id).select('+passwordHash').lean();
+  assert.ok(stored.passwordHash && stored.passwordHash !== credentials.password);
+  assert.equal(stored.leaveRequests, undefined);
+  await api('/admin/dashboard', 403, login.cookie);
+  await api('/employee/dashboard', 403, admin.cookie);
+  await api('/employee/dashboard', 401);
+  const cleared = await api('/auth/logout', 200, login.cookie, {});
+  assert.equal(cleared.cookie, 'leavedesk_session=');
+  await api('/auth/me', 401, cleared.cookie);
+});
+
+test('invalid dates, insufficient balance, overlap, ownership and withdrawal', async () => {
+  const { cookie } = await signup('worker@example.com');
+  const peer = await signup('peer@example.com');
+  for (const startDate of [date(-1), date(4), '2030-02-30']) {
+    await api(requests, 400, cookie, { ...leave, startDate });
+  }
+  await api(requests, 409, cookie, { ...leave, endDate: date(22) });
+  const { request } = await api(requests, 201, cookie, leave);
+  assert.equal(request.days, 2);
+  await api(requests, 409, cookie, { ...leave, startDate: leave.endDate });
+  const path = requests + '/' + request._id + '/withdraw';
+  await api(path, 404, peer.cookie, {}, 'PATCH');
+  await api(path, 200, cookie, {}, 'PATCH');
+  await api(path, 409, cookie, {}, 'PATCH');
+  await api(requests, 201, cookie, leave);
+  const dashboard = await api('/employee/dashboard', 200, cookie);
+  assert.equal(dashboard.remainingDays, 20);
+  assert.deepEqual(dashboard.requests.map(item => item.status), ['Pending', 'Withdrawn']);
+});
+
+test('rejection requires a note and preserves the balance', async () => {
+  const employee = await signup('reject@example.com');
+  const { request } = await api(requests, 201, employee.cookie, leave);
+  await review(employee, request._id, { status: 'Rejected', decisionNote: ' ' }, 400);
+  await review(employee, request._id, { status: 'Rejected', decisionNote: 'Team coverage' });
+  const account = await LeaveAccount.findById(employee.user.id);
+  assert.equal(account.remainingDays, 20);
+  assert.equal(account.leaveRequests[0].decisionNote, 'Team coverage');
+  assert.equal(account.leaveRequests[0].status, 'Rejected');
+});
+
+test('two simultaneous approvals cannot spend more than the available balance', async () => {
+  const employee = await signup('race@example.com');
+  const approvals = [];
+  for (const offset of [10, 30]) {
+    const { request } = await api(requests, 201, employee.cookie, {
+      ...leave, startDate: date(offset), endDate: date(offset + 11),
+    });
+    approvals.push('/admin/employees/' + employee.user.id + '/requests/' + request._id);
+  }
+  const responses = await Promise.all(approvals.map(path => fetch(baseUrl + path, {
+    method: 'PATCH',
+    headers: { cookie: admin.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'Approved' }),
+  })));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  const account = await LeaveAccount.findById(employee.user.id);
+  assert.equal(account.remainingDays, 8);
+  assert.equal(account.leaveRequests.filter(item => item.status === 'Approved').length, 1);
+});
+
+for (const status of ['Approved', 'Rejected']) {
+  test('cancellation ' + status + ' preserves history and applies balance changes once', async () => {
+    const employee = await signup(status + '@example.com');
+    const { request } = await api(requests, 201, employee.cookie, leave);
+    const id = request._id;
+    const approve = { status: 'Approved', decisionNote: 'Granted' };
+    await review(employee, id, approve);
+    await review(employee, id, approve, 409);
+    const path = requests + '/' + id + '/cancellation';
+    await api(path, 400, employee.cookie, { reason: ' ' }, 'PATCH');
+    await api(path, 200, employee.cookie, { reason: 'Plans changed' }, 'PATCH');
+    await api(requests, 409, employee.cookie, leave);
+    const dashboard = await api('/admin/dashboard', 200, admin.cookie);
+    assert.equal(dashboard.requests.find(item => item._id === id).status, 'Cancellation Requested');
+    assert.equal(dashboard.employees.find(item => item._id === employee.user.id).remainingDays, 18);
+    const decision = { status, isCancellation: true, decisionNote: 'Reviewed' };
+    await review(employee, id, decision);
+    await review(employee, id, decision, 409);
+    await api(path, 409, employee.cookie, { reason: 'Again' }, 'PATCH');
+    const account = await LeaveAccount.findById(employee.user.id);
+    const saved = account.leaveRequests[0];
+    assert.equal(account.remainingDays, status === 'Approved' ? 20 : 18);
+    assert.equal(saved.status, status === 'Approved' ? 'Cancelled' : 'Approved');
+    assert.equal(saved.decisionNote, 'Granted');
+    assert.equal(saved.cancellation.decisionNote, 'Reviewed');
+    assert.ok(saved.submittedAt && saved.decidedAt && saved.cancellation.decidedAt);
+  });
+}

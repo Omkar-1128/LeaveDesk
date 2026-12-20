@@ -1,0 +1,195 @@
+/* Shared form controls. Dashboard controls use a more compact size below. */
+form {
+  display: grid;
+  gap: 1rem;
+}
+
+label {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--surface);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+textarea {
+  min-height: 5.75rem;
+  resize: vertical;
+}
+
+button {
+  width: fit-content;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--green);
+  color: white;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+button:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondary {
+  border-color: var(--input-border);
+  background: var(--surface);
+  color: var(--green-dark);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--green-soft);
+}
+
+.text-button {
+  padding-inline: 0;
+  background: transparent;
+  color: var(--green-dark);
+  text-align: left;
+  text-underline-offset: 0.25em;
+}
+
+.text-button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.form-row,
+.filters {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.form-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-row > label:first-child {
+  grid-column: 1 / -1;
+}
+
+.filters {
+  grid-template-columns: minmax(8.5rem, 1.55fr) repeat(4, minmax(0, 1fr));
+  margin-bottom: 0.7rem;
+}
+
+.dashboard input,
+.dashboard select,
+.dashboard textarea {
+  min-height: 36px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.875rem;
+}
+
+.dashboard label {
+  gap: 0.25rem;
+  font-size: 0.78rem;
+}
+
+.leave-form {
+  gap: 0.7rem;
+  padding: 4px;
+}
+
+.dashboard textarea {
+  min-height: 4.75rem;
+}
+
+.dashboard .form-control.is-invalid {
+  padding-right: 2rem;
+}
+
+.dashboard button {
+  min-height: 34px;
+  padding-block: 0.25rem;
+}
+
+/* Login uses the same controls inside a narrower card. */
+.auth-card {
+  width: min(100%, 440px);
+  margin: clamp(0rem, 50dvh - 21.5rem, 4rem) auto;
+  padding: 1.5rem 2rem;
+}
+
+.auth-card h1 {
+  font-size: 1.65rem;
+}
+
+.auth-card > p {
+  margin-bottom: 1.5rem;
+}
+
+/* React supplies the messages and Bootstrap styles the validation states. */
+.auth-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.invalid-feedback {
+  margin-top: 0;
+  color: #b42332;
+  font-size: 0.82rem;
+}
+
+/* Retain visible field errors if the CDN is offline. */
+input[aria-invalid="true"] {
+  border-color: #c63243;
+}
+
+.auth-card form > button {
+  width: 100%;
+}
+
+.auth-card .text-button {
+  margin-top: 0.75rem;
+}
+
+form .message {
+  margin-bottom: 0;
+}
+
+/* Allow space for all three signup errors on short laptop screens. */
+@media (max-height: 680px) {
+  .auth-card { padding-block: 1rem; }
+  .auth-card > p { margin-bottom: 0.75rem; }
+  .auth-card form { gap: 0.5rem; }
+  .auth-field { gap: 0.15rem; }
+  .auth-card .text-button { margin-top: 0.25rem; }
+}

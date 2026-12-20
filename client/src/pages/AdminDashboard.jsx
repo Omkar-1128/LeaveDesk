@@ -1,31 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LEAVE_STATUSES, LEAVE_TYPES } from '../../../shared/leave.js';
 import { api } from '../api.js';
-import RequestTable from '../components/RequestTable.jsx';
+import ReasonField from '../components/ReasonField.jsx';
+import RequestTable, { LeavePeriod } from '../components/RequestTable.jsx';
+import { useLiveDashboard } from '../useLiveDashboard.js';
 
 const EMPTY_FILTERS = { search: '', status: '', type: '', from: '', to: '' };
 
 export default function AdminDashboard() {
-  const [dashboard, setDashboard] = useState(null);
+  const { dashboard, loadError, loadDashboard } = useLiveDashboard('/admin/dashboard');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [review, setReview] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const reviewDialog = useRef(null);
+  const isRejecting = review?.status === 'Rejected';
+  const isCancellation = review?.request.status === 'Cancellation Requested';
 
-  async function loadDashboard() {
-    setLoading(true);
-    try {
-      setDashboard(await api('/admin/dashboard'));
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { loadDashboard(); }, []);
+  // Open the decision above the workspace so it stays visible for any request row.
+  useEffect(() => {
+    if (review && !reviewDialog.current.open) reviewDialog.current.showModal();
+  }, [review]);
 
   function updateFilter(event) {
     const { name, value } = event.target;
@@ -39,6 +35,16 @@ export default function AdminDashboard() {
     setReview({ request, status });
   }
 
+  function closeReview() {
+    reviewDialog.current?.close();
+    setReview(null);
+  }
+
+  function cancelReview(event) {
+    event.preventDefault();
+    if (!busy) closeReview();
+  }
+
   async function saveDecision(event) {
     event.preventDefault();
     setError('');
@@ -49,20 +55,24 @@ export default function AdminDashboard() {
     try {
       const data = await api(`/admin/employees/${request.employeeId}/requests/${request._id}`, {
         method: 'PATCH',
-        body: { status, decisionNote },
+        body: { status, decisionNote, isCancellation },
       });
       setSuccess(data.message);
-      setReview(null);
+      closeReview();
       await loadDashboard();
     } catch (requestError) {
       setError(requestError.message);
-      if (requestError.status === 409) await loadDashboard();
+      if (requestError.status === 409) {
+        closeReview();
+        await loadDashboard();
+      }
     } finally {
       setBusy(false);
     }
   }
 
   const search = filters.search.trim().toLowerCase();
+  const dashboardError = error || loadError;
   const requests = (dashboard?.requests ?? []).filter((request) => (
     (!search || `${request.employeeName} ${request.employeeEmail}`.toLowerCase().includes(search))
     && (!filters.status || request.status === filters.status)
@@ -72,15 +82,12 @@ export default function AdminDashboard() {
   ));
 
   return (
-    <>
+    <div className="dashboard">
       <div className="page-heading">
-        <div><h1>Admin dashboard</h1><p className="muted">Review leave requests and view employee balances.</p></div>
-        <button type="button" className="secondary" disabled={loading || busy}
-          onClick={() => { setError(''); loadDashboard(); }}>
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <h1>Admin dashboard</h1>
+        <p className="muted">Review leave requests and view employee balances.</p>
       </div>
-      {error && <p className="message error" role="alert">{error}</p>}
+      {dashboardError && !review && <p className="message error" role="alert">{dashboardError}</p>}
       {success && <p className="message success" role="status">{success}</p>}
 
       {dashboard && (
@@ -88,73 +95,102 @@ export default function AdminDashboard() {
           <dl className="stats">
             <div className="card"><dt>Employees</dt><dd>{dashboard.stats.employees}</dd></div>
             {LEAVE_STATUSES.map((status) => (
-              <div className="card" key={status}><dt>{status}</dt><dd>{dashboard.stats[status]}</dd></div>
+              <div className="card" key={status}>
+                <dt>{status === 'Cancellation Requested' ? 'Cancel requests' : status}</dt>
+                <dd>{dashboard.stats[status]}</dd>
+              </div>
             ))}
           </dl>
 
-          <section className="card">
-            <h2>Leave requests</h2>
-            <div className="filters">
-              <label>Search employee
-                <input type="search" name="search" value={filters.search} onChange={updateFilter} placeholder="Name or email" />
-              </label>
-              <label>Status
-                <select name="status" value={filters.status} onChange={updateFilter}>
-                  <option value="">All statuses</option>
-                  {LEAVE_STATUSES.map((status) => <option key={status}>{status}</option>)}
-                </select>
-              </label>
-              <label>Leave type
-                <select name="type" value={filters.type} onChange={updateFilter}>
-                  <option value="">All types</option>
-                  {LEAVE_TYPES.map((type) => <option key={type}>{type}</option>)}
-                </select>
-              </label>
-              <label>From
-                <input type="date" name="from" value={filters.from} onChange={updateFilter} />
-              </label>
-              <label>To
-                <input type="date" name="to" min={filters.from || undefined} value={filters.to} onChange={updateFilter} />
-              </label>
-            </div>
-            {filters.from && filters.to && filters.from > filters.to
-              ? <p className="message error" role="alert">The end of the filter range must be on or after its start.</p>
-              : <RequestTable requests={requests} onReview={selectReview} />}
-
-            {review && (
-              <form className="review-form" onSubmit={saveDecision} key={`${review.request._id}-${review.status}`}>
-                <h3>{review.status === 'Approved' ? 'Approve' : 'Reject'} request for {review.request.employeeName}</h3>
-                <label>Decision note (optional)
-                  <textarea name="decisionNote" maxLength="500" />
-                </label>
-                <div className="form-actions">
-                  <button disabled={busy}>{busy ? 'Saving…' : 'Confirm decision'}</button>
-                  <button type="button" className="secondary" disabled={busy} onClick={() => setReview(null)}>Cancel</button>
-                </div>
-              </form>
-            )}
-          </section>
-
-          <section className="card">
-            <h2>Employees</h2>
-            {dashboard.employees.length === 0 ? <p className="muted">No employee accounts yet.</p> : (
-              <div className="table-scroll" tabIndex="0" role="region" aria-label="Employee balances">
-                <table>
-                  <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Available days</th></tr></thead>
-                  <tbody>
-                    {dashboard.employees.map((employee) => (
-                      <tr key={employee._id}>
-                        <td>{employee.name}</td><td>{employee.email}</td>
-                        <td>{employee.remainingDays} of {employee.allowance}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="dashboard-grid admin-grid">
+            <section className="card dashboard-panel">
+              <div className="panel-heading">
+                <h2>Leave requests</h2>
+                <span className="muted">{requests.length} {requests.length === 1 ? 'request' : 'requests'}</span>
               </div>
-            )}
-          </section>
+              <div className="filters">
+                <label>Search employee
+                  <input type="search" name="search" value={filters.search} onChange={updateFilter} placeholder="Name or email" />
+                </label>
+                <label>Status
+                  <select name="status" value={filters.status} onChange={updateFilter}>
+                    <option value="">All statuses</option>
+                    {LEAVE_STATUSES.map((status) => <option key={status}>{status}</option>)}
+                  </select>
+                </label>
+                <label>Leave type
+                  <select name="type" value={filters.type} onChange={updateFilter}>
+                    <option value="">All types</option>
+                    {LEAVE_TYPES.map((type) => <option key={type}>{type}</option>)}
+                  </select>
+                </label>
+                <label>From
+                  <input type="date" name="from" value={filters.from} onChange={updateFilter} />
+                </label>
+                <label>To
+                  <input type="date" name="to" min={filters.from || undefined} value={filters.to} onChange={updateFilter} />
+                </label>
+              </div>
+              {filters.from && filters.to && filters.from > filters.to
+                ? <p className="message error" role="alert">The end of the filter range must be on or after its start.</p>
+                : <RequestTable requests={requests} onReview={selectReview} />}
+            </section>
+
+            <section className="card dashboard-panel">
+              <h2>Employee balances</h2>
+              {dashboard.employees.length === 0 ? <p className="empty-state">No employee accounts yet.</p> : (
+                <div className="panel-scroll" tabIndex="0" role="region" aria-label="Employee balances">
+                  <ul className="employee-list">
+                    {dashboard.employees.map((employee) => (
+                      <li className="employee-summary" key={employee._id}>
+                        <strong>{employee.name}</strong>
+                        <small>{employee.email}</small>
+                        <div className="balance-line">
+                          <span>Available</span>
+                          <span><strong>{employee.remainingDays}</strong> / {employee.allowance} days</span>
+                        </div>
+                        <meter
+                          max={Math.max(employee.allowance, 1)}
+                          value={employee.remainingDays}
+                          aria-label={`Leave days available for ${employee.name}`}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </div>
         </>
       )}
-    </>
+
+      {review && (
+        <dialog className="review-dialog" ref={reviewDialog} aria-labelledby="review-title" onCancel={cancelReview}>
+          <form onSubmit={saveDecision}>
+            <h2 id="review-title">
+              {isRejecting ? 'Reject' : 'Approve'} {isCancellation ? 'cancellation' : 'request'} for {review.request.employeeName}
+            </h2>
+            <div className="review-context">
+              <strong>{review.request.type} leave</strong>
+              <div><LeavePeriod request={review.request} /></div>
+              {isCancellation ? (
+                <>
+                  <p><strong>Cancellation reason</strong></p>
+                  <p>{review.request.cancellation.reason}</p>
+                  <p>{isRejecting ? 'The leave will stay approved.' : 'These days will be returned to the employee.'}</p>
+                </>
+              ) : <p>{review.request.reason}</p>}
+            </div>
+            <ReasonField name="decisionNote" required={isRejecting}
+              label={isRejecting ? 'Rejection reason (required)' : 'Decision note (optional)'} />
+            {error && <p className="message error" role="alert">{error}</p>}
+            <div className="form-actions">
+              <button disabled={busy}>{busy ? 'Saving…' : 'Confirm decision'}</button>
+              <button type="button" className="secondary" disabled={busy} onClick={closeReview}>Cancel</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </div>
   );
 }

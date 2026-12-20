@@ -1,0 +1,229 @@
+/* Scroll the request list inside its panel and keep the column headers visible. */
+.table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.7rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.data-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: #fafcf9;
+}
+
+/* Keep review actions visible. The last column opens the full request. */
+.employee-column { width: 22%; }
+.dates-column { width: 19%; }
+.status-column { width: 13%; }
+.actions-column { width: 18%; }
+.details-column { width: 6.8rem; }
+
+.employee-grid .dates-column { width: 23%; }
+.employee-grid .status-column { width: 16%; }
+.employee-grid .actions-column { width: 23%; }
+
+.leave-period {
+  text-wrap: balance;
+}
+
+.data-table small,
+.request-details small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.employee-email {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Long reasons and decision notes are shown in full in View details. */
+.data-table .request-preview {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.row-actions button {
+  min-height: 30px;
+  padding-inline: 0.45rem;
+  font-size: 0.76rem;
+}
+
+.view-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.view-details::after {
+  content: '';
+  width: 0.34rem;
+  height: 0.34rem;
+  border-right: 1.5px solid;
+  border-top: 1.5px solid;
+  transform: rotate(45deg);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.16rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pending {
+  color: #734a02;
+  background: #fff0ca;
+}
+
+.approved {
+  color: #125937;
+  background: #e2f3e8;
+}
+
+.rejected {
+  color: #8b2728;
+  background: #ffeaeb;
+}
+
+.cancellation-requested {
+  color: #834213;
+  background: #ffe9d8;
+  padding-inline: 0.25rem;
+  overflow-wrap: normal;
+  white-space: normal;
+  text-align: center;
+  border-radius: 8px;
+}
+
+.withdrawn,
+.cancelled {
+  color: #45574d;
+  background: #e9eeeb;
+}
+
+/* Show the timeline only when a request is opened. */
+.request-details {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.request-details .panel-heading {
+  align-items: center;
+  margin-bottom: 0.9rem;
+}
+
+.request-details .review-context {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.request-details .review-context div {
+  text-align: right;
+}
+
+.request-details h3 {
+  margin-top: 1rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.request-details p {
+  margin-bottom: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.request-activity {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.request-activity li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.3rem;
+}
+
+.request-activity li::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.request-activity time {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.request-details form {
+  justify-content: end;
+}
+
+/* Narrow laptop windows need less padding around dates and status badges. */
+@media (max-width: 1200px) {
+  .data-table th,
+  .data-table td {
+    padding-inline: 0.35rem;
+    font-size: 0.78rem;
+  }
+
+  .status-column { width: 5.8rem; }
+  .employee-column { width: 20%; }
+  .details-column { width: 6.3rem; }
+  .admin-grid .actions-column { width: 8.6rem; }
+}

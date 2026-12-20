@@ -1,0 +1,187 @@
+/* Shared colors, text and page shell. */
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  color: #182b23;
+  background: #edf2ee;
+  --surface: #ffffff;
+  --surface-soft: #f6f8f6;
+  --green: #176447;
+  --green-dark: #104d36;
+  --green-soft: #eaf4ec;
+  --muted: #4b6357;
+  --border: #d8e3db;
+  --input-border: #82968a;
+  --radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  color: inherit;
+  background: inherit;
+  margin: 0;
+  min-height: 100vh;
+}
+
+.app-shell {
+  min-height: 100dvh;
+}
+
+/* Keep the desktop header and workspace within the browser window. */
+.dashboard-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 960px;
+  height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1, h2, h3 {
+  font-weight: 700;
+}
+
+h1 {
+  margin-bottom: 0.4rem;
+  font-size: clamp(1.65rem, 3.5vw, 2.4rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  margin-bottom: 1rem;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+h3 {
+  margin-bottom: 0.25rem;
+  font-size: 1rem;
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.site-header {
+  background: #15372c;
+  color: white;
+}
+
+.header-inner,
+.container {
+  max-width: none;
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+
+.header-inner,
+.brand,
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.header-inner {
+  justify-content: space-between;
+  min-height: 54px;
+}
+
+.brand {
+  flex-shrink: 0;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #bce1cb;
+  color: #14382a;
+}
+
+.account {
+  min-width: 0;
+}
+
+.account-name {
+  overflow: hidden;
+  color: #e4f0e9;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account .signout-button {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #719789;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.account .signout-button:hover {
+  background: #274c3f;
+}
+
+.account .signout-button:focus-visible {
+  outline-color: #bce1cb;
+}
+
+.container {
+  padding-block: 1.5rem;
+}
+
+.dashboard-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 0.85rem 1rem;
+  overflow: hidden;
+}
+
+.card {
+  padding: clamp(0.95rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgb(22 52 36 / 4%);
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+/* Feedback colors are shared by the login and dashboard forms. */
+.message {
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+}
+
+.error {
+  color: #842c34;
+  background: #ffebed;
+}
+
+.success {
+  color: #16583e;
+  background: #e4f3e8;
+}
