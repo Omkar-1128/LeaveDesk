@@ -147,8 +147,25 @@ Codex assisted with implementation, debugging and testing. The following log sep
 
 **Outcome.** The warning stayed visible through both unrelated edits and cleared when the email changed. The suite grew from 6 to 13 tests.
 
+### 2. Concurrent leave requests and balance updates
+
+**Problem.** The original concurrency test covered two different requests competing for a limited balance. It did not cover two people acting on the same request at once.
+
+**Code0 assistance.** Code0 added five tests in `tests/leave.test.js`. Each sends two requests with `Promise.all` and checks both HTTP responses and the saved MongoDB record.
+
+**Verification outside Code0.** Codex reviewed the assertions and reran `npm.cmd test` on a disposable database. All 18 tests passed with none skipped. Each pair produced one success and one HTTP 409 conflict.
+
+| Concurrent actions | Verified outcome |
+| --- | --- |
+| Overlapping applications | Only the accepted date range was saved. The balance stayed at 20. |
+| Two approvals of the same leave | Two days were deducted once, leaving 18. |
+| Withdrawal and approval | The stored status matched the successful action, with 20 days for withdrawal or 18 for approval. |
+| Approval and rejection of a cancellation | Only a successful cancellation approval restored the two days. |
+| Two cancellation approvals | The balance returned to 20 exactly once. |
+
+**Outcome.** These five scenarios passed with the existing database design. No production code changed.
+
 ### Planned Code0 reviews
 
-- Concurrent leave approvals and available balance
 - Cancellation decisions and history
 - Socket.IO dashboard updates and reconnects

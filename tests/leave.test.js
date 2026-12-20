@@ -169,6 +169,90 @@ test('two simultaneous approvals cannot spend more than the available balance', 
   assert.equal(account.leaveRequests.filter(item => item.status === 'Approved').length, 1);
 });
 
+function sendRequest(path, cookie, body, method = 'PATCH') {
+  return fetch(baseUrl + path, {
+    method,
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function checkStoredLeave(employee, id, status, remainingDays) {
+  const account = await LeaveAccount.findById(employee.user.id);
+  assert.equal(account.leaveRequests.length, 1);
+  const [saved] = account.leaveRequests;
+  assert.equal(saved._id.toString(), id);
+  assert.equal(saved.status, status);
+  assert.equal(account.remainingDays, remainingDays);
+  return saved;
+}
+
+async function pendingLeave(email) {
+  const employee = await signup(email);
+  const { request } = await api(requests, 201, employee.cookie, leave);
+  const id = request._id;
+  const path = '/admin/employees/' + employee.user.id + '/requests/' + id;
+  return { employee, id, path };
+}
+
+async function pendingCancellation(email) {
+  const { employee, id, path } = await pendingLeave(email);
+  await review(employee, id, { status: 'Approved' });
+  await api(requests + '/' + id + '/cancellation', 200, employee.cookie, { reason: 'Plans changed' }, 'PATCH');
+  await checkStoredLeave(employee, id, 'Cancellation Requested', 18);
+  return { employee, id, path };
+}
+
+test('concurrent overlapping submissions store only the winning date range', async () => {
+  const employee = await signup('overlap@example.com');
+  const ranges = [leave, { ...leave, startDate: leave.endDate, endDate: date(4) }];
+  const responses = await Promise.all(ranges.map(body => sendRequest(requests, employee.cookie, body, 'POST')));
+  assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+  const winner = responses.findIndex(response => response.status === 201);
+  const { request } = await responses[winner].json();
+  const saved = await checkStoredLeave(employee, request._id, 'Pending', 20);
+  assert.equal(saved.startDate, ranges[winner].startDate);
+  assert.equal(saved.endDate, ranges[winner].endDate);
+});
+
+test('concurrent approvals of the same request deduct leave once', async () => {
+  const { employee, id, path } = await pendingLeave('double-approval@example.com');
+  const approve = () => sendRequest(path, admin.cookie, { status: 'Approved' });
+  const responses = await Promise.all([approve(), approve()]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  await checkStoredLeave(employee, id, 'Approved', 18);
+});
+
+test('concurrent withdrawal and approval apply only the winning action', async () => {
+  const { employee, id, path } = await pendingLeave('withdraw-race@example.com');
+  const [withdrawal, approval] = await Promise.all([
+    sendRequest(requests + '/' + id + '/withdraw', employee.cookie, {}),
+    sendRequest(path, admin.cookie, { status: 'Approved' }),
+  ]);
+  assert.deepEqual([withdrawal.status, approval.status].sort(), [200, 409]);
+  const withdrawn = withdrawal.status === 200;
+  await checkStoredLeave(employee, id, withdrawn ? 'Withdrawn' : 'Approved', withdrawn ? 20 : 18);
+});
+
+test('concurrent cancellation approval and rejection refund only if approval wins', async () => {
+  const { employee, id, path } = await pendingCancellation('cancel-race@example.com');
+  const [approval, rejection] = await Promise.all([
+    sendRequest(path, admin.cookie, { status: 'Approved', isCancellation: true }),
+    sendRequest(path, admin.cookie, { status: 'Rejected', isCancellation: true, decisionNote: 'Coverage arranged' }),
+  ]);
+  assert.deepEqual([approval.status, rejection.status].sort(), [200, 409]);
+  const cancelled = approval.status === 200;
+  await checkStoredLeave(employee, id, cancelled ? 'Cancelled' : 'Approved', cancelled ? 20 : 18);
+});
+
+test('concurrent cancellation approvals refund leave once', async () => {
+  const { employee, id, path } = await pendingCancellation('double-refund@example.com');
+  const approve = () => sendRequest(path, admin.cookie, { status: 'Approved', isCancellation: true });
+  const responses = await Promise.all([approve(), approve()]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  await checkStoredLeave(employee, id, 'Cancelled', 20);
+});
+
 for (const status of ['Approved', 'Rejected']) {
   test('cancellation ' + status + ' preserves history and applies balance changes once', async () => {
     const employee = await signup(status + '@example.com');
