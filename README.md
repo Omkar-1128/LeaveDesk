@@ -1,6 +1,8 @@
 # LeaveDesk
 
-LeaveDesk is a MERN leave management system.
+LeaveDesk is a MERN application for requesting, reviewing and cancelling employee leave. Employees and administrators see updated decisions and balances without refreshing the page.
+
+[Screenshots](#screenshots) · [Run locally](#run-locally) · [Testing](#testing-and-debugging) · [Code0 activities](#ai-development-experience)
 
 ## Problem statement
 
@@ -31,14 +33,16 @@ server/services/ Atomic leave submissions and decisions
 server/middleware/ JWT verification and role checks
 server/realtime/ Socket.IO authentication and leave notifications
 shared/          Form validation, leave types, statuses and calendar-day calculation
-tests/           HTTP integration tests with a disposable MongoDB database
+tests/           Validation unit tests and HTTP integration tests using MongoDB
 ```
 
 ## Run locally
 
-Use Node.js 22.12 or later and start your local MongoDB service on `127.0.0.1:27017`. In MongoDB Compass, open the `leavedesk` database on that connection.
+Install Git, Node.js 22.12 or later and MongoDB Community Server. Start MongoDB on `127.0.0.1:27017`. LeaveDesk creates its collections automatically. The commands below use Windows PowerShell. On macOS or Linux, use `npm` instead of `npm.cmd` and copy the environment template with `cp -n .env.example .env`.
 
 ```powershell
+git clone https://github.com/Omkar-1128/LeaveDesk.git
+cd LeaveDesk
 npm.cmd ci
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -89,7 +93,7 @@ Sessions last eight hours. The dashboard closes on expiry or when a protected re
 
 ## Testing and debugging
 
-Start local MongoDB, then run these commands from the project root.
+The suite includes 4 unit tests and 17 integration tests. Start local MongoDB, then run these commands from the project root.
 
 ```powershell
 npm.cmd test
@@ -106,6 +110,9 @@ The Node test runner starts the real HTTP server on a free port with generated c
 | Concurrent approvals | Two simultaneous 12-day approvals against 20 days yield one 200 and one 409. Eight days remain. |
 | Approve cancellation | The original decision remains visible and the balance returns to 20 exactly once. |
 | Reject cancellation | Leave stays approved, the balance stays at 18 and a second cancellation is blocked. |
+| First day of leave | An admin can approve leave starting today. The employee cannot request cancellation once that day begins. |
+| Late cancellation decision | Approval returns 409. Rejection requires a reason and preserves the original deduction. |
+| Reapply after cancellation | The dates become available again and the original decisions remain in history. |
 
 For a local health check, open [API health](http://127.0.0.1:4000/api/health) and look for `{"database":"connected"}`. If port 4000 is busy, stop the earlier LeaveDesk process in its terminal with Ctrl+C. Restart the server after backend edits and rebuild after frontend edits when using `npm start`.
 
@@ -135,7 +142,7 @@ Both views use fictional accounts. The employee has requested cancellation of tw
 
 ## AI development experience
 
-Codex assisted with implementation, debugging and testing. The following log separates completed Code0 work from planned reviews.
+Development used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) with Codex as the provider. Codex also assisted outside Code0 with implementation, debugging and verification. The three activities below identify Code0's contribution and the checks performed separately.
 
 ### 1. Authentication validation and duplicate email feedback
 
@@ -165,7 +172,10 @@ Codex assisted with implementation, debugging and testing. The following log sep
 
 **Outcome.** These five scenarios passed with the existing database design. No production code changed.
 
-### Planned Code0 reviews
+### 3. Cancellation deadlines and open dashboard actions
 
-- Cancellation decisions and history
-- Socket.IO dashboard updates and reconnects
+**Code0 review.** Code0 reviewed cancellation behavior without editing files. It recommended testing date boundaries and late admin decisions, then checking actions that could remain visible after their deadline.
+
+**Follow-up outside Code0.** Codex added three integration tests covering the first day of leave, a cancellation still awaiting review on that day, and reapplication after a cancellation. The dashboard now updates its date at midnight in India and on window focus. Open dialogs check whether the action is still available when a request changes.
+
+**Verification and outcome.** All 21 tests and the production build passed. The tests confirmed that late cancellation approval cannot refund days, rejection requires a reason, and a new application can reuse cancelled dates without losing the original decisions. A separate Edge check simulated midnight in India. The expired admin approval dialog closed, rejection stayed available and the employee form advanced its earliest start date.

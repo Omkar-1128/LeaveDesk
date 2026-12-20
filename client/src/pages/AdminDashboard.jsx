@@ -8,7 +8,7 @@ import { useLiveDashboard } from '../useLiveDashboard.js';
 const EMPTY_FILTERS = { search: '', status: '', type: '', from: '', to: '' };
 
 export default function AdminDashboard() {
-  const { dashboard, loadError, loadDashboard } = useLiveDashboard('/admin/dashboard');
+  const { dashboard, loadError, loadDashboard, today } = useLiveDashboard('/admin/dashboard');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [review, setReview] = useState(null);
   const [error, setError] = useState('');
@@ -20,8 +20,17 @@ export default function AdminDashboard() {
 
   // Open the decision above the workspace so it stays visible for any request row.
   useEffect(() => {
-    if (review && !reviewDialog.current.open) reviewDialog.current.showModal();
-  }, [review]);
+    if (!review || busy) return;
+    const { request } = review;
+    const current = dashboard.requests.find(item => item._id === request._id);
+    const expired = isCancellation ? request.startDate <= today : request.startDate < today;
+    if (current?.status !== request.status || (!isRejecting && expired)) {
+      setReview(null);
+      setError('This action is no longer available. Check the request status and dates.');
+    } else if (!reviewDialog.current.open) {
+      reviewDialog.current.showModal();
+    }
+  }, [review, busy, dashboard, today, isCancellation, isRejecting]);
 
   function updateFilter(event) {
     const { name, value } = event.target;
@@ -133,7 +142,7 @@ export default function AdminDashboard() {
               </div>
               {filters.from && filters.to && filters.from > filters.to
                 ? <p className="message error" role="alert">The end of the filter range must be on or after its start.</p>
-                : <RequestTable requests={requests} onReview={selectReview} />}
+                : <RequestTable requests={requests} today={today} onReview={selectReview} />}
             </section>
 
             <section className="card dashboard-panel">

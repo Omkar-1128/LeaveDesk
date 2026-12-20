@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { todayInIndia } from '../../../shared/leave.js';
 
 // Leave dates are calendar days. Submission and action times use the viewer's local time.
 const leaveDates = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -78,10 +77,9 @@ function RequestDetails({ request }) {
   );
 }
 
-function RequestActions({ request, onReview, onWithdraw, onRequestCancellation, busy }) {
+function RequestActions({ request, today, onReview, onWithdraw, onRequestCancellation, busy }) {
   const pending = request.status === 'Pending';
   const cancelling = request.status === 'Cancellation Requested';
-  const today = todayInIndia();
   const upcoming = request.startDate > today;
 
   if (onReview && (pending || cancelling)) {

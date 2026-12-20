@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { balanceMessage, countLeaveDays, LEAVE_TYPES, todayInIndia } from '../../../shared/leave.js';
+import { balanceMessage, countLeaveDays, LEAVE_TYPES } from '../../../shared/leave.js';
 import { api } from '../api.js';
 import ReasonField from '../components/ReasonField.jsx';
 import RequestTable, { LeavePeriod } from '../components/RequestTable.jsx';
@@ -8,7 +8,7 @@ import { useLiveDashboard } from '../useLiveDashboard.js';
 const EMPTY_FORM = { type: 'Annual', startDate: '', endDate: '', reason: '' };
 
 export default function EmployeeDashboard() {
-  const { dashboard, loadError, loadDashboard } = useLiveDashboard('/employee/dashboard');
+  const { dashboard, loadError, loadDashboard, today } = useLiveDashboard('/employee/dashboard');
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -17,8 +17,15 @@ export default function EmployeeDashboard() {
   const cancellationDialog = useRef(null);
 
   useEffect(() => {
-    if (cancellation) cancellationDialog.current.showModal();
-  }, [cancellation]);
+    if (!cancellation || action) return;
+    const current = dashboard.requests.find(item => item._id === cancellation._id);
+    if (current?.status !== 'Approved' || current.cancellation?.requestedAt || current.startDate <= today) {
+      setCancellation(null);
+      setError('This leave is no longer eligible for cancellation.');
+    } else if (!cancellationDialog.current.open) {
+      cancellationDialog.current.showModal();
+    }
+  }, [cancellation, action, dashboard, today]);
 
   function updateForm(event) {
     const { name, value } = event.target;
@@ -86,7 +93,6 @@ export default function EmployeeDashboard() {
   }
 
   const days = countLeaveDays(form.startDate, form.endDate);
-  const today = todayInIndia();
   let dateError = '';
   if (form.startDate && form.startDate < today) {
     dateError = 'Leave must start today or later.';
@@ -152,6 +158,7 @@ export default function EmployeeDashboard() {
           <h2>Request history</h2>
           {dashboard ? (
             <RequestTable
+              today={today}
               requests={dashboard.requests}
               onWithdraw={withdraw}
               onRequestCancellation={openCancellation}

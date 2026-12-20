@@ -253,6 +253,47 @@ test('concurrent cancellation approvals refund leave once', async () => {
   await checkStoredLeave(employee, id, 'Cancelled', 20);
 });
 
+test('leave starting today can be approved but cannot be cancelled', async () => {
+  const employee = await signup('today@example.com');
+  const today = todayInIndia();
+  const { request } = await api(requests, 201, employee.cookie, { ...leave, startDate: today, endDate: today });
+  await review(employee, request._id, { status: 'Approved' });
+  await api(requests + '/' + request._id + '/cancellation', 409, employee.cookie, { reason: 'Plans changed' }, 'PATCH');
+  await checkStoredLeave(employee, request._id, 'Approved', 19);
+});
+
+test('a late cancellation can only be rejected with a reason and no refund', async () => {
+  const { employee, id } = await pendingCancellation('late@example.com');
+  // Move the two-day fixture to the start boundary without changing the system clock.
+  await LeaveAccount.updateOne({ _id: employee.user.id }, {
+    $set: { 'leaveRequests.0.startDate': date(0), 'leaveRequests.0.endDate': date(1) },
+  });
+  await review(employee, id, { status: 'Approved', isCancellation: true }, 409);
+  const reject = { status: 'Rejected', isCancellation: true, decisionNote: ' ' };
+  await review(employee, id, reject, 400);
+  await checkStoredLeave(employee, id, 'Cancellation Requested', 18);
+  await review(employee, id, { ...reject, decisionNote: 'Leave has started' });
+  const saved = await checkStoredLeave(employee, id, 'Approved', 18);
+  assert.equal(saved.cancellation.reason, 'Plans changed');
+  assert.equal(saved.cancellation.decisionNote, 'Leave has started');
+  assert.ok(saved.decidedAt && saved.cancellation.requestedAt && saved.cancellation.decidedAt);
+});
+
+test('approved cancellation releases the dates and retains both decisions', async () => {
+  const { employee, id } = await pendingLeave('reapply@example.com');
+  await review(employee, id, { status: 'Approved', decisionNote: 'Granted' });
+  await api(requests + '/' + id + '/cancellation', 200, employee.cookie, { reason: 'Trip moved' }, 'PATCH');
+  await review(employee, id, { status: 'Approved', isCancellation: true, decisionNote: 'Restored' });
+  await api(requests, 201, employee.cookie, leave);
+  const dashboard = await api('/employee/dashboard', 200, employee.cookie);
+  assert.equal(dashboard.remainingDays, 20);
+  assert.deepEqual(dashboard.requests.map(item => item.status), ['Pending', 'Cancelled']);
+  const original = dashboard.requests[1];
+  assert.equal(original._id, id);
+  assert.equal(original.decisionNote, 'Granted');
+  assert.equal(original.cancellation.decisionNote, 'Restored');
+});
+
 for (const status of ['Approved', 'Rejected']) {
   test('cancellation ' + status + ' preserves history and applies balance changes once', async () => {
     const employee = await signup(status + '@example.com');
