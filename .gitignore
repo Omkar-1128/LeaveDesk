@@ -1,4 +1,5 @@
 node_modules/
+.code0/tasks/
 .npm-cache/
 .mongo/
 .env

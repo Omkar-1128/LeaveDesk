@@ -135,11 +135,20 @@ Both views use fictional accounts. The employee has requested cancellation of tw
 
 ## AI development experience
 
-Codex assisted with implementation, debugging and testing. The following Code0 activities are planned and have not yet been completed.
+Codex assisted with implementation, debugging and testing. The following log separates completed Code0 work from planned reviews.
 
-| Code0 activity | Code0 suggestion | Independent verification to perform | Outcome |
-| --- | --- | --- | --- |
-| Compare React and API validation in `shared/auth.js` | Pending | Try malformed emails, short passwords and a duplicate signup | Pending |
-| Review concurrent approvals in `server/services/leave.js` | Pending | Run the simultaneous approval test and inspect the stored balance assertion | Pending |
-| Trace the cancellation workflow through both controllers | Pending | Try approval and rejection on separate future requests, then check history and balances | Pending |
-| Review Socket.IO updates in `client/src/useLiveDashboard.js` | Pending | Open separate browser profiles, apply, withdraw and review without refreshing | Pending |
+### 1. Authentication validation and duplicate email feedback
+
+**Problem.** Editing a name or password cleared the duplicate email warning even when the email address was unchanged.
+
+**Code0 assistance.** Code0 reviewed the signup and login flow, centralized input normalization and validation limits in `shared/auth.js`, and separated the server's email conflict from local field errors in `AuthPage.jsx`. It added four unit tests and three integration tests covering malformed inputs, password boundaries, reserved and duplicate addresses, role assignment and invalid sessions.
+
+**Verification outside Code0.** Codex reran `npm.cmd test` against a temporary MongoDB database. All 13 tests passed. The production build and the standalone JSX compilation passed. An automated Edge check submitted a duplicate email, changed the name and password separately, then changed the email.
+
+**Outcome.** The warning stayed visible through both unrelated edits and cleared when the email changed. The suite grew from 6 to 13 tests.
+
+### Planned Code0 reviews
+
+- Concurrent leave approvals and available balance
+- Cancellation decisions and history
+- Socket.IO dashboard updates and reconnects

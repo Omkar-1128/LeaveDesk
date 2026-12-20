@@ -28,7 +28,7 @@ async function api(path, expected, cookie = '', body, method = body ? 'POST' : '
 before(async () => {
   process.env.JWT_SECRET = randomUUID();
   process.env.ADMIN_EMAIL = 'admin@example.com';
-  process.env.ADMIN_PASSWORD = randomUUID();
+  process.env.ADMIN_PASSWORD = randomUUID().repeat(3);
   await mongoose.connect('mongodb://127.0.0.1:27017', { dbName, serverSelectionTimeoutMS: 3000 });
   await User.init();
   server.listen(0, '127.0.0.1');
@@ -63,6 +63,39 @@ const leave = { type: 'Annual', startDate: date(2), endDate: date(3), reason: 'F
 function review(employee, id, body, expected = 200) {
   return api('/admin/employees/' + employee.user.id + '/requests/' + id, expected, admin.cookie, body, 'PATCH');
 }
+
+test('malformed credentials and invalid session cookies are rejected', async () => {
+  const email = 'test@example.com';
+  const password = 'Example123';
+  for (const path of ['/auth/signup', '/auth/login']) {
+    for (const body of [{}, { email: [], password }, { email, password: 123 }]) {
+      await api(path, 400, '', { name: 'Test', ...body });
+    }
+  }
+  await api('/auth/signup', 400, '', { name: {}, email, password });
+  await api('/auth/me', 401, 'leavedesk_session=invalid');
+});
+
+test('signup protects reserved addresses, normalizes duplicates and ignores role overrides', async () => {
+  const body = { name: ' Test User ', email: ' Mixed@Example.com ', password: 'Example123', role: 'admin' };
+  await api('/auth/signup', 409, '', { ...body, email: ' ADMIN@example.com ' });
+  const { user } = await api('/auth/signup', 201, '', body);
+  assert.equal(user.role, 'employee');
+  assert.equal(user.name, 'Test User');
+  assert.equal(user.email, 'mixed@example.com');
+  await api('/auth/signup', 409, '', { ...body, email: user.email });
+});
+
+test('employee passwords preserve spaces and enforce the same byte limit on both routes', async () => {
+  const body = { name: 'Limit', email: 'limit@example.com', password: ' ' + 'é'.repeat(35) + ' ' };
+  await api('/auth/signup', 201, '', body);
+  await api('/auth/login', 200, '', body);
+  await api('/auth/login', 401, '', { ...body, password: body.password.trim() });
+  for (const path of ['/auth/signup', '/auth/login']) {
+    const { message } = await api(path, 400, '', { ...body, password: body.password + 'x' });
+    assert.match(message, /72 bytes/);
+  }
+});
 
 test('signup, sign in, role checks, logout and password storage', async () => {
   const email = 'employee@example.com';
